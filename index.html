@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SecureSend — Encrypted Messenger</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@300;400;700&display=swap');
+
+:root {
+  --bg: #050508;
+  --glass: rgba(255,255,255,0.03);
+  --glass-border: rgba(255,255,255,0.07);
+  --glass-hover: rgba(255,255,255,0.06);
+  --c1: #7c3aed;
+  --c2: #06b6d4;
+  --c3: #10b981;
+  --c4: #f59e0b;
+  --c5: #ef4444;
+  --text: #f0f0ff;
+  --text-dim: rgba(240,240,255,0.5);
+  --text-ghost: rgba(240,240,255,0.2);
+  --glow1: rgba(124,58,237,0.4);
+  --glow2: rgba(6,182,212,0.4);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Outfit', sans-serif;
+  font-size: 15px;
+  position: relative;
+}
+
+/* ── CANVAS ─────────────────────────────────────────── */
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── AURORA ─────────────────────────────────────────── */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.12;
+  animation: drift 20s ease-in-out infinite alternate;
+}
+.aurora-blob:nth-child(1) {
+  width: 700px; height: 700px;
+  background: var(--c1);
+  top: -200px; left: -100px;
+  animation-duration: 18s;
+}
+.aurora-blob:nth-child(2) {
+  width: 500px; height: 500px;
+  background: var(--c2);
+  top: 40%; right: -100px;
+  animation-duration: 22s;
+  animation-delay: -8s;
+}
+.aurora-blob:nth-child(3) {
+  width: 400px; height: 400px;
+  background: var(--c3);
+  bottom: -100px; left: 30%;
+  animation-duration: 25s;
+  animation-delay: -14s;
+}
+@keyframes drift {
+  from { transform: translate(0,0) scale(1); }
+  to { transform: translate(60px, 40px) scale(1.15); }
+}
+
+/* ── APP SHELL ─────────────────────────────────────── */
+#app {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── SIDEBAR ─────────────────────────────────────────── */
+.sidebar {
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 0;
+  gap: 8px;
+  border-right: 1px solid var(--glass-border);
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  flex-shrink: 0;
+}
+
+.logo-mark {
+  width: 40px; height: 40px;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  box-shadow: 0 0 20px var(--glow1);
+  position: relative;
+}
+.logo-mark::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  z-index: -1;
+  filter: blur(8px);
+  opacity: 0.6;
+}
+
+.logo-mark svg { width: 20px; height: 20px; fill: white; }
+
+.nav-btn {
+  width: 44px; height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  color: var(--text-ghost);
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+.nav-btn:hover { background: var(--glass-hover); color: var(--text-dim); }
+.nav-btn.active {
+  background: rgba(124,58,237,0.2);
+  color: var(--c1);
+  box-shadow: 0 0 0 1px rgba(124,58,237,0.3);
+}
+.nav-btn svg { width: 18px; height: 18px; }
+
+.sidebar-spacer { flex: 1; }
+
+.status-orb {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--c3);
+  box-shadow: 0 0 10px var(--c3);
+  animation: pulse-orb 2s ease-in-out infinite;
+}
+@keyframes pulse-orb {
+  0%,100% { box-shadow: 0 0 6px var(--c3); opacity: 1; }
+  50% { box-shadow: 0 0 16px var(--c3), 0 0 30px rgba(16,185,129,0.3); opacity: 0.7; }
+}
+
+/* ── MAIN AREA ─────────────────────────────────────── */
+.main {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ── PANELS ─────────────────────────────────────────── */
+.panel {
+  display: none;
+  flex: 1;
+  overflow-y: auto;
+  padding: 32px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.1) transparent;
+}
+.panel.active { display: flex; flex-direction: column; gap: 20px; }
+
+/* ── CARDS ─────────────────────────────────────────── */
+.card {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  padding: 24px;
+  backdrop-filter: blur(24px);
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.card:hover { border-color: rgba(255,255,255,0.12); }
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+}
+
+.card-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 3px;
+  color: var(--text-ghost);
+  text-transform: uppercase;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title .pill {
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+.pill-purple { background: rgba(124,58,237,0.2); color: var(--c1); border: 1px solid rgba(124,58,237,0.3); }
+.pill-cyan   { background: rgba(6,182,212,0.15);  color: var(--c2); border: 1px solid rgba(6,182,212,0.2); }
+.pill-green  { background: rgba(16,185,129,0.15); color: var(--c3); border: 1px solid rgba(16,185,129,0.2); }
+
+/* ── TOP BAR ─────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.page-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  background: linear-gradient(135deg, var(--text) 40%, var(--text-dim));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.top-badges {
+  display: flex;
+  gap: 8px;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 1px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+}
+.badge .dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+.badge .dot.green { background: var(--c3); box-shadow: 0 0 6px var(--c3); animation: pulse-orb 2s infinite; }
+.badge .dot.amber { background: var(--c4); box-shadow: 0 0 6px var(--c4); }
+.badge .dot.red   { background: var(--c5); }
+
+/* ── COMPOSE AREA ───────────────────────────────────── */
+.compose-wrap {
+  position: relative;
+}
+.compose-textarea {
+  width: 100%;
+  min-height: 140px;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  color: var(--text);
+  font-family: 'Outfit', sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 16px 18px 48px;
+  outline: none;
+  resize: none;
+  transition: all 0.3s;
+  caret-color: var(--c2);
+}
+.compose-textarea:focus {
+  border-color: rgba(124,58,237,0.5);
+  box-shadow: 0 0 0 3px rgba(124,58,237,0.1), inset 0 0 40px rgba(124,58,237,0.03);
+}
+.compose-textarea::placeholder { color: var(--text-ghost); }
+
+.compose-footer {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.char-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-ghost);
+  letter-spacing: 1px;
+  transition: color 0.3s;
+}
+.char-pill.warn { color: var(--c4); }
+.char-pill.danger { color: var(--c5); }
+
+.chunks-info {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-ghost);
+  letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chunk-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--c1);
+  opacity: 0.5;
+}
+.chunk-dot.active { opacity: 1; box-shadow: 0 0 6px var(--c1); }
+
+/* ── STRENGTH METER ─────────────────────────────────── */
+.strength-section { display: flex; flex-direction: column; gap: 10px; }
+.strength-row { display: flex; align-items: center; justify-content: space-between; }
+.strength-label { font-size: 12px; color: var(--text-dim); font-weight: 500; }
+.strength-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  transition: all 0.3s;
+}
+.strength-bars {
+  display: flex;
+  gap: 4px;
+  height: 6px;
+}
+.s-bar {
+  flex: 1;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.07);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+
+.criteria-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 4px;
+}
+.criterion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-ghost);
+  transition: color 0.3s;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.5px;
+}
+.criterion.pass { color: var(--c3); }
+.criterion .ck { width: 14px; height: 14px; border-radius: 4px; display:flex; align-items:center; justify-content:center; font-size: 8px; background: rgba(255,255,255,0.05); transition: all 0.3s; flex-shrink: 0; }
+.criterion.pass .ck { background: rgba(16,185,129,0.2); color: var(--c3); }
+
+/* ── ENCRYPT BUTTON ─────────────────────────────────── */
+.encrypt-btn {
+  width: 100%;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--c1), #5b21b6);
+  border: none;
+  border-radius: 14px;
+  color: white;
+  font-family: 'Outfit', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.encrypt-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.encrypt-btn:hover::before { opacity: 1; }
+.encrypt-btn:hover { box-shadow: 0 8px 32px var(--glow1), 0 0 0 1px rgba(124,58,237,0.4); transform: translateY(-1px); }
+.encrypt-btn:active { transform: translateY(0); }
+.encrypt-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+.encrypt-btn .btn-icon { width: 18px; height: 18px; flex-shrink: 0; }
+.encrypt-btn .shimmer {
+  position: absolute;
+  top: 0; left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+  animation: shimmer 3s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0% { left: -100%; }
+  100% { left: 200%; }
+}
+
+/* ── PROGRESS ────────────────────────────────────────── */
+.progress-card { display: none; }
+.progress-card.active { display: block; }
+
+.progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.progress-title {
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-ghost);
+  transition: color 0.3s;
+}
+.step.done { color: var(--c3); }
+.step.active { color: var(--text); }
+.step-icon {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  background: rgba(255,255,255,0.05);
+  flex-shrink: 0;
+  transition: all 0.3s;
+  font-family: 'JetBrains Mono', monospace;
+}
+.step.done .step-icon { background: rgba(16,185,129,0.2); color: var(--c3); }
+.step.active .step-icon { background: rgba(124,58,237,0.2); color: var(--c1); box-shadow: 0 0 10px rgba(124,58,237,0.3); animation: step-pulse 1s ease-in-out infinite; }
+@keyframes step-pulse { 0%,100% { box-shadow: 0 0 10px rgba(124,58,237,0.3); } 50% { box-shadow: 0 0 20px rgba(124,58,237,0.6); } }
+
+.big-progress-bar {
+  height: 8px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.big-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  border-radius: 6px;
+  width: 0%;
+  transition: width 0.6s cubic-bezier(0.4,0,0.2,1);
+  box-shadow: 0 0 10px rgba(6,182,212,0.4);
+}
+
+/* ── ENC OUTPUT ─────────────────────────────────────── */
+.enc-output {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.enc-output.active { display: flex; }
+
+.enc-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: var(--c3);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.enc-label::after { content: ''; flex:1; height: 1px; background: linear-gradient(90deg, rgba(16,185,129,0.3), transparent); }
+
+.enc-text-wrap {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(16,185,129,0.2);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: rgba(16,185,129,0.7);
+  word-break: break-all;
+  line-height: 1.8;
+  max-height: 80px;
+  overflow: hidden;
+  position: relative;
+}
+.enc-text-wrap::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 30px;
+  background: linear-gradient(transparent, rgba(0,0,0,0.6));
+}
+
+/* ── HISTORY ─────────────────────────────────────────── */
+.history-list { display: flex; flex-direction: column; gap: 10px; }
+.history-item {
+  background: rgba(0,0,0,0.2);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  animation: slideIn 0.3s ease;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.history-item:hover { background: var(--glass-hover); border-color: rgba(124,58,237,0.3); }
+
+.history-icon {
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  background: rgba(124,58,237,0.15);
+  border: 1px solid rgba(124,58,237,0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--c1);
+}
+.history-icon svg { width: 16px; height: 16px; }
+
+.history-meta { flex: 1; min-width: 0; }
+.history-preview {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.history-info {
+  display: flex;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--text-ghost);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.5px;
+}
+.history-tag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.tag-sent { background: rgba(16,185,129,0.15); color: var(--c3); }
+.tag-chunks { background: rgba(124,58,237,0.15); color: var(--c1); }
+
+.history-del {
+  background: none;
+  border: none;
+  color: var(--text-ghost);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: all 0.2s;
+  display: flex;
+}
+.history-del:hover { background: rgba(239,68,68,0.15); color: var(--c5); }
+
+/* ── SETTINGS ─────────────────────────────────────────── */
+.settings-form { display: flex; flex-direction: column; gap: 16px; }
+.field-group { display: flex; flex-direction: column; gap: 8px; }
+.field-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.field-lbl .required { color: var(--c5); font-size: 10px; }
+
+.field-input-wrap { position: relative; }
+.field-input {
+  width: 100%;
+  background: rgba(0,0,0,0.35);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 12px 42px 12px 14px;
+  outline: none;
+  transition: all 0.25s;
+  letter-spacing: 0.5px;
+}
+.field-input:focus {
+  border-color: rgba(124,58,237,0.5);
+  box-shadow: 0 0 0 3px rgba(124,58,237,0.1);
+}
+.field-input.valid { border-color: rgba(16,185,129,0.5); }
+.field-input.invalid { border-color: rgba(239,68,68,0.5); }
+.field-input[type=password] { letter-spacing: 3px; }
+
+.field-icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-ghost);
+  width: 16px;
+  pointer-events: none;
+  transition: color 0.3s;
+}
+.field-input.valid ~ .field-icon { color: var(--c3); }
+.field-input.invalid ~ .field-icon { color: var(--c5); }
+
+.reveal-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--text-ghost);
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  transition: color 0.2s;
+}
+.reveal-btn:hover { color: var(--text-dim); }
+
+.save-btn {
+  padding: 14px;
+  background: linear-gradient(135deg, var(--c1), #5b21b6);
+  border: none;
+  border-radius: 12px;
+  color: white;
+  font-family: 'Outfit', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.3s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.save-btn:hover { box-shadow: 0 8px 24px var(--glow1); transform: translateY(-1px); }
+
+/* ── ABOUT / STATS ─────────────────────────────────────── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 12px;
+}
+.stat-card {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 18px 16px;
+  text-align: center;
+  transition: all 0.2s;
+}
+.stat-card:hover { border-color: rgba(124,58,237,0.3); transform: translateY(-2px); }
+.stat-val {
+  font-size: 28px;
+  font-weight: 900;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -1px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.stat-lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: var(--text-ghost);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.algo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.algo-item {
+  background: rgba(0,0,0,0.2);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.algo-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.algo-text { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; }
+.algo-sub { font-size: 9px; color: var(--text-ghost); margin-top: 2px; letter-spacing: 0.5px; }
+
+/* ── TOAST ─────────────────────────────────────────────── */
+.toast-stack {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  backdrop-filter: blur(20px);
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  opacity: 0;
+  transform: translateX(20px);
+  transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  pointer-events: auto;
+  min-width: 240px;
+}
+.toast.show { opacity: 1; transform: translateX(0); }
+.toast.ok  { background: rgba(16,185,129,0.15); border-color: rgba(16,185,129,0.3); color: var(--c3); }
+.toast.err { background: rgba(239,68,68,0.15);  border-color: rgba(239,68,68,0.3);  color: var(--c5); }
+.toast.inf { background: rgba(124,58,237,0.15); border-color: rgba(124,58,237,0.3); color: #a78bfa; }
+.toast-icon { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* ── EMPTY STATE ─────────────────────────────────────── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  gap: 12px;
+  color: var(--text-ghost);
+}
+.empty-state svg { width: 40px; height: 40px; opacity: 0.3; }
+.empty-state p { font-size: 13px; font-family: 'JetBrains Mono', monospace; letter-spacing: 1px; text-align: center; }
+
+/* ── TOOLTIP ─────────────────────────────────────────── */
+[data-tip] { position: relative; }
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  background: rgba(15,15,20,0.95);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  z-index: 100;
+  backdrop-filter: blur(10px);
+}
+
+/* ── SCROLLBAR ───────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+/* ── DIVIDER ─────────────────────────────────────────── */
+.divider { height: 1px; background: var(--glass-border); margin: 4px 0; }
+
+/* ── SPINNER ─────────────────────────────────────────── */
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.2);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+.spinner.active { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── INPUT OVERLAY FOR PASS ──────────────────────────── */
+#passphraseInline {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5,5,8,0.85);
+  backdrop-filter: blur(20px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  display: none;
+}
+.modal-card {
+  background: rgba(20,20,30,0.9);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  padding: 32px;
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+  animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.85); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.modal-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+.modal-sub { font-size: 13px; color: var(--text-dim); margin-bottom: 24px; font-family: 'JetBrains Mono', monospace; }
+</style>
+</head>
+<body>
+
+<!-- Background -->
+<div class="aurora">
+  <div class="aurora-blob"></div>
+  <div class="aurora-blob"></div>
+  <div class="aurora-blob"></div>
+</div>
+<canvas id="bg-canvas"></canvas>
+
+<div id="app">
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 4l5 2.18V11c0 3.5-2.33 6.79-5 7.93C9.33 17.79 7 14.5 7 11V7.18L12 5z"/></svg>
+    </div>
+    <button class="nav-btn active" onclick="showPanel('send',this)" data-tip="Send">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+    </button>
+    <button class="nav-btn" onclick="showPanel('history',this)" data-tip="History">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </button>
+    <button class="nav-btn" onclick="showPanel('settings',this)" data-tip="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+    <button class="nav-btn" onclick="showPanel('about',this)" data-tip="About">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    </button>
+    <div class="sidebar-spacer"></div>
+    <div class="status-orb" id="statusOrb" data-tip="Secure"></div>
+  </nav>
+
+  <div class="main">
+    <!-- ── SEND PANEL ── -->
+    <div class="panel active" id="panel-send">
+      <div class="topbar">
+        <div class="page-title">Encrypt & Send</div>
+        <div class="top-badges">
+          <div class="badge" id="badge-crypto"><div class="dot green"></div>AES-256</div>
+          <div class="badge" id="badge-status"><div class="dot amber" id="connDot"></div><span id="connText">Not Configured</span></div>
+        </div>
+      </div>
+
+      <!-- Compose -->
+      <div class="card">
+        <div class="card-title">Compose Message <span class="pill pill-purple">E2E Encrypted</span></div>
+        <div class="compose-wrap">
+          <textarea class="compose-textarea" id="msgInput" placeholder="Your message is encrypted before it leaves your browser…" spellcheck="false"></textarea>
+          <div class="compose-footer">
+            <div class="char-pill" id="charPill">0 chars</div>
+            <div class="chunks-info" id="chunksInfo"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Passphrase strength -->
+      <div class="card">
+        <div class="card-title">Passphrase Strength <span class="pill pill-cyan" id="strengthBadge">UNSET</span></div>
+        <div class="strength-section">
+          <div class="strength-row">
+            <div class="strength-label">Entropy Score</div>
+            <div class="strength-val" id="strengthVal" style="background:rgba(255,255,255,0.05);color:var(--text-ghost)">—</div>
+          </div>
+          <div class="strength-bars" id="strengthBars">
+            <div class="s-bar"></div><div class="s-bar"></div><div class="s-bar"></div>
+            <div class="s-bar"></div><div class="s-bar"></div>
+          </div>
+          <div class="criteria-grid" id="criteriaGrid">
+            <div class="criterion" id="c-len"><div class="ck">✕</div>12+ characters</div>
+            <div class="criterion" id="c-upper"><div class="ck">✕</div>Uppercase A-Z</div>
+            <div class="criterion" id="c-num"><div class="ck">✕</div>Numbers 0-9</div>
+            <div class="criterion" id="c-sym"><div class="ck">✕</div>Symbols !@#…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress (hidden until sending) -->
+      <div class="card progress-card" id="progressCard">
+        <div class="card-title">Transmission Progress <span class="pill pill-cyan">LIVE</span></div>
+        <div class="step-list" id="stepList">
+          <div class="step" id="step-derive"><div class="step-icon">1</div>Deriving key from passphrase (PBKDF2 · 310K rounds)</div>
+          <div class="step" id="step-encrypt"><div class="step-icon">2</div>Encrypting with AES-256-GCM</div>
+          <div class="step" id="step-send"><div class="step-icon">3</div>Sending via Cloudflare Worker → Discord</div>
+        </div>
+        <div class="big-progress-bar"><div class="big-progress-fill" id="bigProgressFill"></div></div>
+      </div>
+
+      <!-- Encrypted output preview -->
+      <div class="enc-output" id="encOutput">
+        <div class="enc-label">Last encrypted payload</div>
+        <div class="enc-text-wrap" id="encText"></div>
+      </div>
+
+      <button class="encrypt-btn" id="sendBtn" onclick="sendMessage()">
+        <div class="shimmer"></div>
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span id="sendLabel">Encrypt & Send</span>
+        <div class="spinner" id="sendSpinner"></div>
+      </button>
+    </div>
+
+    <!-- ── HISTORY PANEL ── -->
+    <div class="panel" id="panel-history">
+      <div class="topbar">
+        <div class="page-title">Sent Messages</div>
+        <button class="badge" style="cursor:pointer;border-color:rgba(239,68,68,0.3);color:var(--c5);background:rgba(239,68,68,0.05)" onclick="clearHistory()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          Clear All
+        </button>
+      </div>
+      <div class="card" style="flex:1">
+        <div class="card-title">Transmission Log <span class="pill pill-purple" id="histCount">0 RECORDS</span></div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </div>
+
+    <!-- ── SETTINGS PANEL ── -->
+    <div class="panel" id="panel-settings">
+      <div class="topbar"><div class="page-title">Configuration</div></div>
+      <div class="card">
+        <div class="card-title">Connection Settings <span class="pill pill-cyan">Stored Locally</span></div>
+        <div class="settings-form">
+          <div class="field-group">
+            <div class="field-lbl">Discord Webhook URL <span class="required">*</span></div>
+            <div class="field-input-wrap">
+              <input type="text" class="field-input" id="cfgWebhook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
+              <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </div>
+          </div>
+          <div class="field-group">
+            <div class="field-lbl">Cloudflare Worker URL <span class="required">*</span></div>
+            <div class="field-input-wrap">
+              <input type="text" class="field-input" id="cfgWorker" placeholder="https://your-worker.workers.dev" autocomplete="off">
+              <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+          </div>
+          <div class="field-group">
+            <div class="field-lbl">Passphrase <span class="required">*</span></div>
+            <div class="field-input-wrap">
+              <input type="password" class="field-input" id="cfgPass" placeholder="Enter a strong secret passphrase" autocomplete="new-password" oninput="evalStrength(this.value)">
+              <button class="reveal-btn" onclick="toggleReveal()" id="revealBtn">
+                <svg id="eyeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <button class="save-btn" onclick="saveSettings()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Save Configuration
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ABOUT PANEL ── -->
+    <div class="panel" id="panel-about">
+      <div class="topbar"><div class="page-title">About SecureSend</div></div>
+      <div class="card">
+        <div class="card-title">Cryptographic Specs <span class="pill pill-green">Military Grade</span></div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-val">256</div><div class="stat-lbl">Bit Key</div></div>
+          <div class="stat-card"><div class="stat-val">310K</div><div class="stat-lbl">PBKDF2 Iter</div></div>
+          <div class="stat-card"><div class="stat-val">0</div><div class="stat-lbl">Server Logs</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Algorithm Stack</div>
+        <div class="algo-grid">
+          <div class="algo-item"><div class="algo-dot" style="background:var(--c1)"></div><div><div class="algo-text">AES-256-GCM</div><div class="algo-sub">Symmetric Encryption</div></div></div>
+          <div class="algo-item"><div class="algo-dot" style="background:var(--c2)"></div><div><div class="algo-text">PBKDF2-SHA256</div><div class="algo-sub">Key Derivation</div></div></div>
+          <div class="algo-item"><div class="algo-dot" style="background:var(--c3)"></div><div><div class="algo-text">WebCrypto API</div><div class="algo-sub">Native Browser</div></div></div>
+          <div class="algo-item"><div class="algo-dot" style="background:var(--c4)"></div><div><div class="algo-text">CSPRNG IV + Salt</div><div class="algo-sub">Per-message unique</div></div></div>
+          <div class="algo-item"><div class="algo-dot" style="background:var(--c5)"></div><div><div class="algo-text">Base64 Encoding</div><div class="algo-sub">Transport Layer</div></div></div>
+          <div class="algo-item"><div class="algo-dot" style="background:#a78bfa)"></div><div><div class="algo-text">1000-char Chunks</div><div class="algo-sub">Message Splitting</div></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Privacy Guarantee</div>
+        <p style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);line-height:1.9;letter-spacing:0.3px">
+          Your passphrase <span style="color:var(--c3)">never leaves your device</span>. Encryption happens entirely within the browser's native WebCrypto API. The Cloudflare Worker acts only as a relay — it never sees plaintext. Discord stores only the encrypted ciphertext blob.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<!-- First-run modal -->
+<div id="passphraseInline">
+  <div class="modal-card">
+    <div class="modal-title">Welcome to SecureSend</div>
+    <div class="modal-sub">Set up your connection to get started</div>
+    <button class="save-btn" style="width:100%" onclick="document.getElementById('passphraseInline').style.display='none';showPanel('settings',document.querySelectorAll('.nav-btn')[2])">
+      Open Settings →
+    </button>
+  </div>
+</div>
+
+<script>
+// ── Keys ────────────────────────────────────────────────────────
+const K = { webhook:'ss_wh', worker:'ss_wr', pass:'ss_ps', history:'ss_hist' };
+
+// ── Canvas Particle System ───────────────────────────────────────
+(function() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [], lines = [];
+  const N = 50;
+  const COLORS = ['rgba(124,58,237,', 'rgba(6,182,212,', 'rgba(16,185,129,'];
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  class Particle {
+    constructor() { this.reset(); }
+    reset() {
+      this.x = Math.random() * W;
+      this.y = Math.random() * H;
+      this.vx = (Math.random() - 0.5) * 0.3;
+      this.vy = (Math.random() - 0.5) * 0.3;
+      this.r = Math.random() * 1.5 + 0.5;
+      this.color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      this.alpha = Math.random() * 0.4 + 0.1;
+    }
+    update() {
+      this.x += this.vx; this.y += this.vy;
+      if (this.x < 0 || this.x > W || this.y < 0 || this.y > H) this.reset();
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+      ctx.fillStyle = this.color + this.alpha + ')';
+      ctx.fill();
+    }
+  }
+
+  for (let i = 0; i < N; i++) particles.push(new Particle());
+
+  function frame() {
+    ctx.clearRect(0, 0, W, H);
+    for (let i = 0; i < N; i++) {
+      particles[i].update();
+      particles[i].draw();
+      for (let j = i + 1; j < N; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 100) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(124,58,237,${0.07 * (1 - dist/100)})`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  frame();
+})();
+
+// ── Init ────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const webhook = localStorage.getItem(K.webhook);
+  const pass    = localStorage.getItem(K.pass);
+
+  updateConnectionBadge();
+  renderHistory();
+  evalStrength(pass || '');
+
+  if (!webhook || !pass) {
+    document.getElementById('passphraseInline').style.display = 'flex';
+  }
+
+  // Populate settings
+  if (localStorage.getItem(K.webhook)) document.getElementById('cfgWebhook').value = localStorage.getItem(K.webhook);
+  if (localStorage.getItem(K.worker))  document.getElementById('cfgWorker').value  = localStorage.getItem(K.worker);
+
+  // Message input
+  document.getElementById('msgInput').addEventListener('input', onMsgInput);
+});
+
+function updateConnectionBadge() {
+  const ok = localStorage.getItem(K.webhook) && localStorage.getItem(K.pass);
+  const dot = document.getElementById('connDot');
+  document.getElementById('connText').textContent = ok ? 'Ready' : 'Not Configured';
+  dot.className = 'dot ' + (ok ? 'green' : 'amber');
+}
+
+// ── Nav ─────────────────────────────────────────────────────────
+function showPanel(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Message input handler ───────────────────────────────────────
+function onMsgInput(e) {
+  const v = e.target.value;
+  const len = v.length;
+  const pill = document.getElementById('charPill');
+  pill.textContent = len + ' chars';
+  pill.className = 'char-pill' + (len > 900 ? ' danger' : len > 700 ? ' warn' : '');
+
+  // Chunk dots
+  const chunks = Math.max(1, Math.ceil(len / 1000));
+  const info = document.getElementById('chunksInfo');
+  if (chunks > 1) {
+    let html = chunks + ' chunks ';
+    for (let i = 0; i < Math.min(chunks, 8); i++) {
+      html += `<div class="chunk-dot${i < Math.ceil(len%1000/125) ? ' active' : ''}"></div>`;
+    }
+    info.innerHTML = html;
+  } else {
+    info.innerHTML = '';
+  }
+}
+
+// ── Strength evaluator ──────────────────────────────────────────
+function evalStrength(pass) {
+  const bars = document.getElementById('strengthBars').children;
+  const criteria = {
+    len:   pass.length >= 12,
+    upper: /[A-Z]/.test(pass),
+    num:   /[0-9]/.test(pass),
+    sym:   /[^A-Za-z0-9]/.test(pass)
+  };
+
+  const score = Object.values(criteria).filter(Boolean).length;
+  const extra = pass.length >= 20 ? 1 : 0;
+  const total = Math.min(score + extra, 5);
+
+  const cols = ['','rgba(239,68,68','rgba(245,158,11','rgba(245,158,11','rgba(16,185,129','rgba(16,185,129'];
+  const labels = ['UNSET','WEAK','FAIR','FAIR','STRONG','EXCELLENT'];
+  const lColors = ['var(--text-ghost)','var(--c5)','var(--c4)','var(--c4)','var(--c3)','var(--c3)'];
+  const bgColors = ['rgba(255,255,255,0.05)','rgba(239,68,68,0.15)','rgba(245,158,11,0.15)','rgba(245,158,11,0.15)','rgba(16,185,129,0.15)','rgba(16,185,129,0.15)'];
+
+  for (let i = 0; i < 5; i++) {
+    bars[i].style.background = i < total ? (cols[total] + ',0.6)') : 'rgba(255,255,255,0.07)';
+    bars[i].style.boxShadow  = i < total ? `0 0 8px ${cols[total]},0.3)` : 'none';
+  }
+
+  const badge = document.getElementById('strengthBadge');
+  badge.textContent = pass ? labels[total] : 'UNSET';
+  badge.style.background = bgColors[total];
+  badge.style.color = lColors[total];
+
+  const sv = document.getElementById('strengthVal');
+  const entropy = pass.length ? Math.round(pass.length * Math.log2(
+    (/[a-z]/.test(pass)?26:0)+(/[A-Z]/.test(pass)?26:0)+(/[0-9]/.test(pass)?10:0)+(/[^A-Za-z0-9]/.test(pass)?32:0)||1
+  )) : 0;
+  sv.textContent = pass ? entropy + ' bits' : '—';
+  sv.style.background = bgColors[total];
+  sv.style.color = lColors[total];
+
+  // Update criteria
+  const map = {len: criteria.len, upper: criteria.upper, num: criteria.num, sym: criteria.sym};
+  for (const [k, v] of Object.entries(map)) {
+    const el = document.getElementById('c-' + k);
+    el.classList.toggle('pass', v);
+    el.querySelector('.ck').textContent = v ? '✓' : '✕';
+  }
+}
+
+// ── Settings save ───────────────────────────────────────────────
+function saveSettings() {
+  const wh = document.getElementById('cfgWebhook').value.trim();
+  const wr = document.getElementById('cfgWorker').value.trim();
+  const ps = document.getElementById('cfgPass').value;
+  if (!wh) return toast('Webhook URL required', 'err');
+  if (!wh.startsWith('https://discord.com/api/webhooks/')) return toast('Invalid webhook URL', 'err');
+  if (!wr) return toast('Worker URL required', 'err');
+  if (!ps) return toast('Passphrase required', 'err');
+  localStorage.setItem(K.webhook, wh);
+  localStorage.setItem(K.worker, wr);
+  localStorage.setItem(K.pass, ps);
+  document.getElementById('passphraseInline').style.display = 'none';
+  updateConnectionBadge();
+  evalStrength(ps);
+  toast('Configuration saved', 'ok');
+  showPanel('send', document.querySelectorAll('.nav-btn')[0]);
+}
+
+function toggleReveal() {
+  const inp = document.getElementById('cfgPass');
+  const icon = document.getElementById('eyeIcon');
+  const showing = inp.type === 'text';
+  inp.type = showing ? 'password' : 'text';
+  icon.innerHTML = showing
+    ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+    : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+}
+
+// ── Crypto ──────────────────────────────────────────────────────
+async function deriveKey(pass, salt) {
+  const enc = new TextEncoder();
+  const mat = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt, iterations:310000, hash:'SHA-256' },
+    mat,
+    { name:'AES-GCM', length:256 }, false, ['encrypt']
+  );
+}
+
+async function encrypt(plaintext, pass) {
+  const enc  = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv   = crypto.getRandomValues(new Uint8Array(12));
+  const key  = await deriveKey(pass, salt);
+  const ct   = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, key, enc.encode(plaintext));
+  const out  = new Uint8Array(28 + ct.byteLength);
+  out.set(salt,0); out.set(iv,16); out.set(new Uint8Array(ct),28);
+  return btoa(String.fromCharCode(...out));
+}
+
+// ── Send ────────────────────────────────────────────────────────
+const CHUNK = 1000;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function postViaWorker(worker, webhook, enc) {
+  const res = await fetch(worker, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ webhookUrl: webhook, payload: { username:'SecureSend', content:'🔒 `'+enc+'`' } })
+  });
+  if (!res.ok && res.status !== 204) throw new Error('HTTP ' + res.status);
+}
+
+function setStep(id, state) {
+  const el = document.getElementById(id);
+  el.className = 'step ' + state;
+}
+
+async function sendMessage() {
+  const msg  = document.getElementById('msgInput').value.trim();
+  const pass = localStorage.getItem(K.pass);
+  const wh   = localStorage.getItem(K.webhook);
+  const wr   = localStorage.getItem(K.worker);
+
+  if (!msg)  return toast('Please type a message first', 'err');
+  if (!pass) return toast('No passphrase — go to Settings', 'err');
+  if (!wh)   return toast('No webhook — go to Settings', 'err');
+  if (!wr)   return toast('No worker URL — go to Settings', 'err');
+
+  const btn     = document.getElementById('sendBtn');
+  const label   = document.getElementById('sendLabel');
+  const spinner = document.getElementById('sendSpinner');
+  const prog    = document.getElementById('progressCard');
+  const fill    = document.getElementById('bigProgressFill');
+  const out     = document.getElementById('encOutput');
+  const encTxt  = document.getElementById('encText');
+
+  btn.disabled = true;
+  spinner.classList.add('active');
+  prog.classList.add('active');
+  out.classList.remove('active');
+  fill.style.width = '0%';
+
+  setStep('step-derive',''); setStep('step-encrypt',''); setStep('step-send','');
+
+  const chunks = [];
+  for (let i = 0; i < msg.length; i += CHUNK) chunks.push(msg.slice(i, i + CHUNK));
+
+  const startTime = Date.now();
+
+  try {
+    let lastEnc = '';
+    for (let i = 0; i < chunks.length; i++) {
+      const isLast = i === chunks.length - 1;
+      const c = (chunks.length > 1 && !isLast) ? chunks[i] + '_' : chunks[i];
+
+      // Step 1
+      setStep('step-derive','active');
+      label.textContent = chunks.length > 1 ? `Deriving key ${i+1}/${chunks.length}…` : 'Deriving key…';
+      fill.style.width = ((i * 3 + 1) / (chunks.length * 3) * 100) + '%';
+      const encrypted = await encrypt(c, pass);
+      lastEnc = encrypted;
+      setStep('step-derive','done');
+
+      // Step 2
+      setStep('step-encrypt','active');
+      label.textContent = chunks.length > 1 ? `Encrypting ${i+1}/${chunks.length}…` : 'Encrypting…';
+      fill.style.width = ((i * 3 + 2) / (chunks.length * 3) * 100) + '%';
+      await sleep(80);
+      setStep('step-encrypt','done');
+
+      // Step 3
+      setStep('step-send','active');
+      label.textContent = chunks.length > 1 ? `Sending ${i+1}/${chunks.length}…` : 'Sending…';
+      await postViaWorker(wr.replace(/\/$/,''), wh, encrypted);
+      setStep('step-send','done');
+      fill.style.width = ((i + 1) / chunks.length * 100) + '%';
+
+      if (!isLast) { setStep('step-derive',''); setStep('step-encrypt',''); setStep('step-send',''); await sleep(300); }
+    }
+
+    fill.style.width = '100%';
+
+    // Show enc output
+    encTxt.textContent = lastEnc.substring(0, 200) + '…';
+    out.classList.add('active');
+
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+    toast(chunks.length > 1 ? `${chunks.length} chunks sent in ${elapsed}s ✓` : `Sent in ${elapsed}s ✓`, 'ok');
+
+    // Save to history
+    addHistory(msg, chunks.length);
+
+    document.getElementById('msgInput').value = '';
+    document.getElementById('charPill').textContent = '0 chars';
+    document.getElementById('chunksInfo').innerHTML = '';
+
+    setTimeout(() => { prog.classList.remove('active'); }, 3000);
+
+  } catch (e) {
+    toast('Error: ' + e.message, 'err');
+    prog.classList.remove('active');
+  } finally {
+    btn.disabled = false;
+    spinner.classList.remove('active');
+    label.textContent = 'Encrypt & Send';
+  }
+}
+
+// ── History ──────────────────────────────────────────────────────
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem(K.history) || '[]'); } catch { return []; }
+}
+
+function addHistory(msg, chunks) {
+  const hist = getHistory();
+  hist.unshift({ id: Date.now(), preview: msg.substring(0,60), chunks, ts: new Date().toISOString() });
+  if (hist.length > 50) hist.pop();
+  localStorage.setItem(K.history, JSON.stringify(hist));
+  renderHistory();
+}
+
+function renderHistory() {
+  const hist = getHistory();
+  const list = document.getElementById('historyList');
+  document.getElementById('histCount').textContent = hist.length + ' RECORDS';
+
+  if (!hist.length) {
+    list.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><p>No messages sent yet</p></div>`;
+    return;
+  }
+
+  list.innerHTML = hist.map(h => {
+    const d = new Date(h.ts);
+    const when = d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    return `
+    <div class="history-item">
+      <div class="history-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <div class="history-meta">
+        <div class="history-preview">${h.preview.replace(/</g,'&lt;')}${h.preview.length>=60?'…':''}</div>
+        <div class="history-info">
+          <span>${when}</span>
+          <span class="history-tag tag-sent">SENT</span>
+          ${h.chunks > 1 ? `<span class="history-tag tag-chunks">${h.chunks} CHUNKS</span>` : ''}
+        </div>
+      </div>
+      <button class="history-del" onclick="deleteHistory(${h.id})" title="Delete">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>`;
+  }).join('');
+}
+
+function deleteHistory(id) {
+  const hist = getHistory().filter(h => h.id !== id);
+  localStorage.setItem(K.history, JSON.stringify(hist));
+  renderHistory();
+}
+
+function clearHistory() {
+  if (!getHistory().length) return;
+  localStorage.removeItem(K.history);
+  renderHistory();
+  toast('History cleared', 'inf');
+}
+
+// ── Toast system ─────────────────────────────────────────────────
+function toast(msg, type = 'ok') {
+  const stack = document.getElementById('toastStack');
+  const el = document.createElement('div');
+  const icons = {
+    ok:  '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+    err: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+    inf: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'
+  };
+  el.className = 'toast ' + type;
+  el.innerHTML = `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[type]}</svg>${msg}`;
+  stack.appendChild(el);
+  requestAnimationFrame(() => { requestAnimationFrame(() => el.classList.add('show')); });
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 350);
+  }, 3500);
+}
+</script>
+</body>
+</html>
